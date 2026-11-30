@@ -13,9 +13,9 @@
       mvn -f pom.xml --batch-mode --update-snapshots verify
    ```
 
-   The Cosmos Testcontainers sample pins the emulator image by digest. When updating that image,
-   verify the sample on both CI JDKs. The Maven workflow reports the runner's `RepoDigests` even
-   when verification fails.
+   The Cosmos Testcontainers sample uses the emulator's `latest` tag. Before verification, the
+   Maven workflow pulls that tag and reports the image version label and `RepoDigests` so runs
+   can be compared even if Maven fails.
 
    Only if you change a sample to use an unreleased dependency, build the matching Azure SDK source branch locally first. Set `SDK_BRANCH` to the branch that provides that dependency:
    ```bash

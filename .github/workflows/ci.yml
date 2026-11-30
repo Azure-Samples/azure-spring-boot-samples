@@ -21,18 +21,12 @@ jobs:
         java-version: ${{ matrix.java-version }}
         distribution: 'temurin'
         cache: maven
-    - name: Build azure-spring-boot-samples Latest version with Maven - ${{ matrix.java-version }}
-      run: mvn -f pom.xml --batch-mode --update-snapshots verify
-    - name: Report Cosmos Emulator image digests
-      if: always()
+    - name: Pull and report Cosmos Emulator image
       shell: bash
       run: |
-        image_ids=$(docker image ls --quiet --no-trunc mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator)
-        if [ -z "$image_ids" ]; then
-          echo "No Cosmos Emulator image found on this runner."
-        else
-          for image_id in $image_ids; do
-            docker image inspect --format 'Cosmos Emulator RepoDigests={{json .RepoDigests}}' "$image_id"
-          done
-        fi
+        image=mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:latest
+        docker pull "$image"
+        docker image inspect --format 'Cosmos Emulator version={{with index .Config.Labels "org.opencontainers.image.version"}}{{.}}{{else}}unknown (no image version label){{end}} RepoDigests={{json .RepoDigests}}' "$image"
+    - name: Build azure-spring-boot-samples Latest version with Maven - ${{ matrix.java-version }}
+      run: mvn -f pom.xml --batch-mode --update-snapshots verify
 

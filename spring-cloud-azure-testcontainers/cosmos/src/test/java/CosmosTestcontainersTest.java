@@ -57,9 +57,7 @@ public class CosmosTestcontainersTest {
     @Container
     @ServiceConnection
     static CosmosDBEmulatorContainer cosmos = new CosmosDBEmulatorContainer(
-        // Azure Cosmos DB Emulator 2.14.28
-        DockerImageName.parse("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator@"
-            + "sha256:9a4f69121f20c1d6502db84625c71ebb441ab61b01880a7b2d3d8031c6dac429"))
+        DockerImageName.parse("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:latest"))
         .waitingFor(Wait.forHttps("/_explorer/emulator.pem").forStatusCode(200).allowInsecure())
         .withStartupTimeout(Duration.ofMinutes(3));
 

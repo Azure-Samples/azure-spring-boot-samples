@@ -20,6 +20,8 @@ spring:
 #        tenant-id:
       active-directory:
         enabled: true
+        profile:
+          tenant-id: ${AZURE_TENANT_ID}
         credential:
           client-id: ${WEB_API_B_CLIENT_ID}
         app-id-uri: ${WEB_API_B_APP_ID_URI}

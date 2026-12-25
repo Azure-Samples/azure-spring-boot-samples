@@ -19,12 +19,12 @@ You will build an application to store and retrieve data in Azure Database for M
 ## What You Need
 
 - [An Azure subscription](https://azure.microsoft.com/free/)
-- [Terraform](https://www.terraform.io/)
+- [Terraform 1.2](https://www.terraform.io/) or later
 - [Azure CLI](https://docs.microsoft.com/cli/azure/install-azure-cli)
-- [JDK8](https://www.oracle.com/java/technologies/downloads/) or later
+- [JDK 17](https://www.oracle.com/java/technologies/downloads/) or later
 - [Maven](https://maven.apache.org/)
 - [cURL](https://curl.se/) or a similar HTTP utility to test functionality.
-- [MySQL command line client](https://dev.mysql.com/downloads/shell/)
+- [MySQL command-line client (`mysql`)](https://dev.mysql.com/downloads/mysql/) (MySQL Shell's `mysqlsh` is not a substitute)
 - You can also import the code straight into your IDE:
     - [IntelliJ IDEA](https://www.jetbrains.com/idea/download)
 
@@ -102,13 +102,19 @@ Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
 
 You can go to [Azure portal](https://ms.portal.azure.com/) in your web browser to check the resources you created.
 
+### Configure MySQL client access
+
+If the connection fails before MySQL sends its initial greeting, verify the client's actual public IPv4 for outbound TCP port 3306. Terraform's default HTTPS lookup may follow a different route. Pass the verified address to both `plan` and `apply` using `-var="client_public_ipv4=<verified-client-ipv4>"`. For an existing deployment, review the plan before applying and confirm it will not replace the database.
+
 ### Create a MySQL non-admin user and grant permission
 
-Run the following command to create a non-admin user identified by the Azure Cli login user:
+Sign in to Azure CLI and make sure `mysql` is on `PATH`. If the client needs a CA file, set `MYSQL_SSL_CA` to a trusted [PEM bundle](https://learn.microsoft.com/azure/mysql/security/security-tls-root-certificate-rotation).
+
+Run the script once to map your Entra identity to the non-admin MySQL user `spring` and grant access to the sample database.
 
 | Run with Bash                                | Run with Powershell                  |
 |----------------------------------------------|--------------------------------------|
-| `source ./terraform/set_up_azure_ad_user.sh` | `terraform\set_up_azure_ad_user.ps1` |
+| `source ./terraform/set_up_azure_ad_user.sh` | `.\terraform\set_up_azure_ad_user.ps1` |
 
 ### Export Output to Your Local Environment
 Running the command below to export environment values:
@@ -130,7 +136,7 @@ AZ_MYSQL_AD_NON_ADMIN_USERNAME=...
 
 ### Run the sample with Maven
 
-In your terminal, run `mvn clean spring-boot:run`.
+In the same terminal where you exported the variables, run `mvn clean spring-boot:run`. The JDBC URL verifies the server identity.
 
 ```shell
 mvn clean spring-boot:run
@@ -138,7 +144,7 @@ mvn clean spring-boot:run
 
 ### Run the sample in IDEs
 
-Replace the placeholders in the sample's `application.yaml` file, run the application.
+Set the environment variables in the IDE run configuration, then run the application.
 
 ### Verify This Sample 
 

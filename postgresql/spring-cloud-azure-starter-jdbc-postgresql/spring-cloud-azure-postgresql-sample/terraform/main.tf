@@ -28,7 +28,7 @@ resource "azurecaf_name" "resource_group" {
 
 resource "azurerm_resource_group" "main" {
   name     = azurecaf_name.resource_group.result
-  location = var.location
+  location = coalesce(var.resource_group_location, var.location)
 
   tags = {
     terraform                 = "true"
@@ -55,7 +55,7 @@ resource "azurerm_postgresql_flexible_server" "postgresql_server" {
   name                   = azurecaf_name.postgresql_server_name.result
   resource_group_name    = azurerm_resource_group.main.name
   location               = var.location
-  version                = "12"
+  version                = "14"
   administrator_login    = var.administrator_login
   administrator_password = random_password.password.result
   storage_mb             = 32768
@@ -85,19 +85,33 @@ resource "azurerm_postgresql_flexible_server_active_directory_administrator" "cu
   object_id           = data.azurerm_client_config.current.object_id
   principal_name      = var.aad_administrator_name
   principal_type      = "User"
+
+  # Delete the Entra administrator before other operations can make the server temporarily inaccessible.
+  depends_on = [
+    azurerm_postgresql_flexible_server_database.database,
+    azurerm_postgresql_flexible_server_firewall_rule.firewall_clientip,
+  ]
 }
 
 data "http" "myip" {
-  url = "http://whatismyip.akamai.com"
+  count = var.client_public_ipv4 == null ? 1 : 0
+  url   = "https://whatismyip.akamai.com"
 }
 
 locals {
-  myip = chomp(data.http.myip.body)
+  myip = var.client_public_ipv4 == null ? trimspace(data.http.myip[0].response_body) : var.client_public_ipv4
 }
 
 resource "azurerm_postgresql_flexible_server_firewall_rule" "firewall_clientip" {
-  name                = "${var.application_name}-deployagent"
-  start_ip_address    = local.myip
-  end_ip_address      = local.myip
-  server_id           = azurerm_postgresql_flexible_server.postgresql_server.id
+  name             = "${var.application_name}-deployagent"
+  start_ip_address = local.myip
+  end_ip_address   = local.myip
+  server_id        = azurerm_postgresql_flexible_server.postgresql_server.id
+
+  lifecycle {
+    precondition {
+      condition     = local.myip != "0.0.0.0" && can(cidrnetmask("${local.myip}/32"))
+      error_message = "Use a single client IPv4 address. 0.0.0.0 is not allowed because it enables access from Azure services."
+    }
+  }
 }

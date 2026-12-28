@@ -4,8 +4,8 @@ spring:
   datasource:
     azure:
       passwordless-enabled: true
-    url: jdbc:postgresql://${AZ_DATABASE_SERVER_NAME}.postgres.database.azure.com:5432/${AZ_DATABASE_NAME}?sslmode=require
-    username: ${AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME}
+    url: jdbc:postgresql://${AZ_DATABASE_SERVER_NAME}.postgres.database.azure.com:5432/${AZ_DATABASE_NAME}?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory
+    username: ${AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME:spring_sample}
   sql:
     init:
       mode: always

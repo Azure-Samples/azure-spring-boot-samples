@@ -6,8 +6,20 @@ variable "application_name" {
 
 variable "location" {
   type        = string
-  description = "The Azure region where all resources in this example should be created."
+  description = "The Azure region for the PostgreSQL server and, by default, the resource group."
   default     = "eastus"
+}
+
+variable "resource_group_location" {
+  type        = string
+  description = "Override for the resource group region, useful when reusing an existing group."
+  default     = null
+}
+
+variable "client_public_ipv4" {
+  type        = string
+  description = "Public IPv4 address used by the PostgreSQL client for outbound TCP port 5432. When omitted, Terraform detects its own HTTPS egress address."
+  default     = null
 }
 
 variable "administrator_login" {

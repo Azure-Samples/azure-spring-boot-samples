@@ -10,6 +10,12 @@ variable "location" {
   default     = "eastus"
 }
 
+variable "client_public_ipv4" {
+  type        = string
+  description = "Public IPv4 address used by the MySQL client for outbound TCP port 3306. When omitted, Terraform detects its own HTTPS egress address."
+  default     = null
+}
+
 variable "user_assigned_identity" {
   type        = string
   description = "Create user identities for assignment."

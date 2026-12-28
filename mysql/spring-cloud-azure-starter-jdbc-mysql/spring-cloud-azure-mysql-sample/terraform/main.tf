@@ -65,22 +65,28 @@ resource "azurerm_mysql_flexible_server" "mysql_server" {
   administrator_login    = var.administrator_login
   administrator_password = random_password.password.result
   sku_name               = "B_Standard_B1s"
+
+  lifecycle {
+    # Azure chooses the availability zone because the sample does not pin one.
+    ignore_changes = [zone]
+  }
 }
 
 resource "azurerm_mysql_flexible_database" "database" {
   name                = var.database_name
   resource_group_name = azurerm_resource_group.main.name
   server_name         = azurerm_mysql_flexible_server.mysql_server.name
-  charset             = "utf8"
-  collation           = "utf8_unicode_ci"
+  charset             = "utf8mb3"
+  collation           = "utf8mb3_unicode_ci"
 }
 
 data "http" "myip" {
-  url = "http://whatismyip.akamai.com"
+  count = var.client_public_ipv4 == null ? 1 : 0
+  url   = "https://whatismyip.akamai.com"
 }
 
 locals {
-  myip = chomp(data.http.myip.body)
+  myip = var.client_public_ipv4 == null ? trimspace(data.http.myip[0].response_body) : var.client_public_ipv4
 }
 
 resource "azurerm_mysql_flexible_server_firewall_rule" "firewall_clientip" {
@@ -89,4 +95,11 @@ resource "azurerm_mysql_flexible_server_firewall_rule" "firewall_clientip" {
   server_name         = azurerm_mysql_flexible_server.mysql_server.name
   start_ip_address    = local.myip
   end_ip_address      = local.myip
+
+  lifecycle {
+    precondition {
+      condition     = local.myip != "0.0.0.0" && can(cidrnetmask("${local.myip}/32"))
+      error_message = "Use a single client IPv4 address. 0.0.0.0 is not allowed because it enables access from Azure services."
+    }
+  }
 }

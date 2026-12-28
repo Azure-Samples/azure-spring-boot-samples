@@ -19,7 +19,7 @@ You will build an application to store and retrieve data in Azure Database for P
 ## What You Need
 
 - [An Azure subscription](https://azure.microsoft.com/free/)
-- [Terraform](https://www.terraform.io/)
+- [Terraform 1.2](https://www.terraform.io/) or later
 - [Azure CLI](https://docs.microsoft.com/cli/azure/install-azure-cli)
 - [JDK8](https://www.oracle.com/java/technologies/downloads/) or later
 - [Maven](https://maven.apache.org/)
@@ -100,13 +100,19 @@ Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
 
 You can go to [Azure portal](https://ms.portal.azure.com/) in your web browser to check the resources you created.
 
+### Configure PostgreSQL client access
+
+If Terraform's HTTPS lookup uses a different egress IP than your PostgreSQL client, set `client_public_ipv4` in `terraform/terraform.tfvars` to the client's verified public IPv4 for TCP port 5432. Review the plan before applying.
+
 ### Create a PostgreSQL non-admin user and grant permission
 
-Run the following command to create a non-admin user by the Azure Cli login user:
+Sign in to Azure CLI as the provisioned Entra administrator in the server's tenant. Use `psql` 17 or later, or set `PGSSLROOTCERT` to a trusted PEM CA bundle.
+
+Run the script to map your Entra identity to the default non-admin database role `spring_sample`. To use another role, set `AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME` (1–63 UTF-8 bytes) before running both the script and the sample.
 
 | Run with Bash                                 | Run with Powershell                   |
 |-----------------------------------------------|---------------------------------------|
-| `source ./terraform/create_non_admin_user.sh` | `terraform\create_non_admin_user.ps1` |
+| `source ./terraform/create_non_admin_user.sh` | `.\terraform\create_non_admin_user.ps1` |
 
 ### Export Output to Your Local Environment
 Running the command below to export environment values:
@@ -120,7 +126,7 @@ If you want to run the sample in debug mode, you can save the output value.
 ```shell
 AZ_DATABASE_SERVER_NAME=...
 AZ_DATABASE_NAME=...
-AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME=...
+AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME=spring_sample
 
 ```
 
@@ -128,7 +134,9 @@ AZ_POSTGRESQL_AD_NON_ADMIN_USERNAME=...
 
 ### Run the sample with Maven
 
-In your terminal, run `mvn clean spring-boot:run`.
+In the terminal where you exported the Terraform outputs, run `mvn clean spring-boot:run`. The application uses the short non-admin role, not the Terraform administrator.
+
+The JDBC URL uses `sslmode=verify-full` and `org.postgresql.ssl.DefaultJavaSSLFactory` to verify the certificate chain and hostname using the JVM trust store. It does not require `%APPDATA%\postgresql\root.crt`. If the chain is not trusted, run `mvn -version` to identify Maven's JDK, then use its `keytool` to import the [trusted Azure PostgreSQL root CAs](https://learn.microsoft.com/azure/postgresql/security/security-tls) into a trust store for that JVM. If you use a separate trust store, configure `javax.net.ssl.trustStore` on the JVM that runs the application. Do not lower the SSL mode. If overriding the connection with `SPRING_DATASOURCE_URL`, retain `verify-full` and configure the appropriate trust material.
 
 ```shell
 mvn clean spring-boot:run
@@ -167,6 +175,8 @@ This sample can only run in local, if you want run in Azure hosting environment,
 
 ## Clean Up Resources
 After running the sample, if you don't want to run the sample anymore, remember to destroy the Azure resources you created to avoid unnecessary billing.
+
+If an interrupted destroy reports `AadAuthOperationCannotBePerformedWhenServerIsNotAccessible`, wait until the server is `Ready`, then review `terraform -chdir=terraform plan -destroy` and retry the destroy. Terraform refreshes Azure state so it can continue even if the administrator was already removed.
 
 The terraform destroy command terminates resources managed by your Terraform project.   
 To destroy the resources you created.

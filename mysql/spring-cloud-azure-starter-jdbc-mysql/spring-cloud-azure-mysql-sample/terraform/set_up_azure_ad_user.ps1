@@ -1,33 +1,48 @@
-echo "Set up environment variables..."
+if (-not (Get-Command mysql -ErrorAction SilentlyContinue)) {
+    throw "mysql not found. Install the MySQL client and add it to PATH."
+}
 
-$env:AZ_RESOURCE_GROUP=$(terraform -chdir=terraform output -raw resource_group_name)
-$env:AZ_MYSQL_SERVER_NAME=$(terraform -chdir=terraform output -raw azure_mysql_server_name)
-$env:AZ_DATABASE_NAME=$(terraform -chdir=terraform output -raw azure_mysql_server_database_name)
-$env:AZ_USER_IDENTITY_NAME=$(terraform -chdir=terraform output -raw user_assigned_identity)
-$env:CURRENT_USERNAME=$(az ad signed-in-user show --query userPrincipalName --output tsv)
-$env:ADMIN_USERNAME=$(echo $env:CURRENT_USERNAME.Trim(" .-`t`n`r"))
-$env:CURRENT_USERID=$(az ad signed-in-user show --query id --output tsv)
-$env:ADMIN_USER_OBJECTID=$(echo $env:CURRENT_USERID.Trim(" .-`t`n`r"))
-$env:NON_ADMIN_USERNAME=$(terraform -chdir=terraform output -raw aad_user_name)
-$env:MYSQL_HOST_NAME=-Join($env:AZ_MYSQL_SERVER_NAME,'.mysql.database.azure.com')
+function Get-MySqlTerraformOutput($name) {
+    $value = terraform -chdir=terraform output -raw $name
+    if ($LASTEXITCODE -ne 0 -or -not $value) { throw "Missing MySQL Terraform output: $name." }
+    $value
+}
 
-echo "Assign the identity to the MySQL server..."
+$resourceGroup = Get-MySqlTerraformOutput resource_group_name
+$server = Get-MySqlTerraformOutput azure_mysql_server_name
+$database = Get-MySqlTerraformOutput azure_mysql_server_database_name
+$identity = Get-MySqlTerraformOutput user_assigned_identity
+$username = Get-MySqlTerraformOutput aad_user_name
+$admin = az ad signed-in-user show --query userPrincipalName --output tsv
+if ($LASTEXITCODE -ne 0 -or -not $admin) { throw "Unable to resolve the signed-in Microsoft Entra username." }
+$objectId = az ad signed-in-user show --query id --output tsv
+if ($LASTEXITCODE -ne 0 -or -not $objectId) { throw "Unable to resolve the signed-in Microsoft Entra object ID." }
 
-az mysql flexible-server identity assign --resource-group $env:AZ_RESOURCE_GROUP --server-name $env:AZ_MYSQL_SERVER_NAME --identity $env:AZ_USER_IDENTITY_NAME
+$sql = (Get-Content -Raw -ErrorAction Stop "$PSScriptRoot\mysql_create_user.sql").
+    Replace('%%AZ_MYSQL_AD_NON_ADMIN_USERNAME%%', $username).
+    Replace('%%AZ_MYSQL_AD_NON_ADMIN_USERID%%', $objectId).
+    Replace('%%dbname%%', $database)
 
-echo "Set the Microsoft Entra ID admin user..."
+az mysql flexible-server identity assign --resource-group $resourceGroup --server-name $server --identity $identity
+if ($LASTEXITCODE -ne 0) { throw "Unable to assign the server identity." }
+az mysql flexible-server ad-admin create --resource-group $resourceGroup --server-name $server `
+    --display-name $admin --object-id $objectId --identity $identity
+if ($LASTEXITCODE -ne 0) { throw "Unable to configure the Microsoft Entra administrator." }
 
-az mysql flexible-server ad-admin create --resource-group $env:AZ_RESOURCE_GROUP --server-name $env:AZ_MYSQL_SERVER_NAME --display-name $env:ADMIN_USERNAME --object-id $env:ADMIN_USER_OBJECTID --identity $env:AZ_USER_IDENTITY_NAME
+$sslArgs = @('--ssl-mode=VERIFY_IDENTITY')
+if ($env:MYSQL_SSL_CA) { $sslArgs += "--ssl-ca=$env:MYSQL_SSL_CA" }
+$token = az account get-access-token --resource-type oss-rdbms --output tsv --query accessToken
+if ($LASTEXITCODE -ne 0 -or -not $token) { throw "Unable to obtain a MySQL access token from Azure CLI." }
 
-echo "Add a non admin users for MySQL database..."
-
-$env:LOGIN_NAME='%%AZ_MYSQL_AD_NON_ADMIN_USERNAME%%'
-$env:LOGIN_ID='%%AZ_MYSQL_AD_NON_ADMIN_USERID%%'
-$env:DB_NAME='%%dbname%%'
-
-(Get-Content terraform/mysql_create_user.sql).replace($env:LOGIN_NAME, $env:NON_ADMIN_USERNAME).replace($env:LOGIN_ID, $env:ADMIN_USER_OBJECTID).replace($env:DB_NAME, $env:AZ_DATABASE_NAME) | Set-Content tmp_users_processed.sql
-Get-Content tmp_users_processed.sql
-
-mysql -h $env:MYSQL_HOST_NAME --user $env:ADMIN_USERNAME --enable-cleartext-plugin --password="$(az account get-access-token --resource-type oss-rdbms --output tsv --query accessToken)" -e "source tmp_users_processed.sql"
-
-del "tmp_users_processed.sql"
+$previousPassword = $env:MYSQL_PWD
+try {
+    $env:MYSQL_PWD = $token
+    $sql | mysql @sslArgs -h "$server.mysql.database.azure.com" --user $admin --enable-cleartext-plugin
+    if ($LASTEXITCODE -ne 0) { throw "MySQL user initialization failed (mysql exit $LASTEXITCODE)." }
+} finally {
+    if ($null -eq $previousPassword) {
+        Remove-Item Env:MYSQL_PWD
+    } else {
+        $env:MYSQL_PWD = $previousPassword
+    }
+}

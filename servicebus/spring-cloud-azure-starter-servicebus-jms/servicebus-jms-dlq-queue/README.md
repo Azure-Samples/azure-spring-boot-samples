@@ -12,6 +12,8 @@ description: This sample demonstrates how to send and receive message (DLQ) by A
 
 This sample project demonstrates how to use Spring JMS for Azure Service Bus Queue (`spring-cloud-azure-starter-servicebus-jms`) to consume DLQ message of the queue using passwordless connections.
 
+Starting with Spring Cloud Azure 7.6.0, [application.yaml](src/main/resources/application.yaml) explicitly allows this sample's `User` class for JMS `ObjectMessage` deserialization. Only allow classes your application needs.
+
 
 ## What You Will Build
 You will build an application using Spring JMS to send and receive messages (DLQ) for Azure Service Bus Queue.

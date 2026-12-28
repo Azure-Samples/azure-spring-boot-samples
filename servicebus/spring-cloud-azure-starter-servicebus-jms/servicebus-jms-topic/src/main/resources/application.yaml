@@ -4,3 +4,6 @@ spring:
       connection-string: ${SERVICEBUS_NAMESPACE_CONNECTION_STRING}
       pricing-tier: ${PRICING_TIER}
       topic-client-id: topic-client-id
+      deserialization:
+        allow-list:
+          - com.azure.spring.sample.jms.topic.User

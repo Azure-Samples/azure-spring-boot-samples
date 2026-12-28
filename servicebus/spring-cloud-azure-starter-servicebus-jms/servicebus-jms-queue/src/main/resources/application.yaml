@@ -3,3 +3,6 @@ spring:
     servicebus:
       connection-string: ${SERVICEBUS_NAMESPACE_CONNECTION_STRING}
       pricing-tier: ${PRICING_TIER}
+      deserialization:
+        allow-list:
+          - com.azure.spring.sample.jms.queue.User

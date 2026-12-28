@@ -11,6 +11,7 @@ updates:
     schedule:
       interval: "daily"
     target-branch: "main"
+    open-pull-requests-limit: 20
 
   # Samples on `spring-boot-3.x` are pinned to Spring Cloud Azure 6.x / Spring Boot 3.x,
   # so every dependency that already has a 7.x / 4.x line must be capped here.
@@ -19,6 +20,7 @@ updates:
     schedule:
       interval: "daily"
     target-branch: "spring-boot-3.x"
+    open-pull-requests-limit: 20
     ignore:
       - dependency-name: "com.azure.spring:spring-cloud-azure-dependencies"
         versions: ["[7.0.0,)"]
@@ -34,6 +36,7 @@ updates:
     schedule:
       interval: "weekly"
     target-branch: "main"
+    open-pull-requests-limit: 20
     groups:
       github-actions:
         patterns: ["*"]
@@ -45,6 +48,7 @@ updates:
     schedule:
       interval: "weekly"
     target-branch: "spring-boot-3.x"
+    open-pull-requests-limit: 20
     groups:
       github-actions:
         patterns: ["*"]

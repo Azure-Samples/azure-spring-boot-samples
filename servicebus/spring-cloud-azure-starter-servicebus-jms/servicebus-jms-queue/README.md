@@ -12,6 +12,8 @@ description: This sample demonstrates how to send and receive message by Azure S
 
 This sample project demonstrates how to use Spring JMS for Azure Service Bus Queue via Spring Boot Starter `spring-cloud-azure-starter-servicebus-jms`.
 
+Starting with Spring Cloud Azure 7.6.0, [application.yaml](src/main/resources/application.yaml) explicitly allows this sample's `User` class for JMS `ObjectMessage` deserialization. Only allow classes your application needs.
+
 
 ## What You Will Build
 You will build an application using Spring JMS to send and receive messages for Azure Service Bus Queue.
@@ -167,7 +169,7 @@ You can debug your sample by adding the saved output values to the tool's enviro
 
 1. Send a POST request to service bus queue.
     ```
-    curl -X POST http://localhost:8080/queue?message=hello 
+    curl -X POST http://localhost:8080/queue?message=hello
     ```
 
 2. Verify in your app's logs that a similar message was posted:

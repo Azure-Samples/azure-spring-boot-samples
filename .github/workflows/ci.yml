@@ -8,6 +8,7 @@ on: [push, pull_request]
 jobs:
   build-with-maven:
     strategy:
+      fail-fast: false
       matrix:
         java-version: ['21', '17']
     runs-on: ubuntu-latest
@@ -20,6 +21,12 @@ jobs:
         java-version: ${{ matrix.java-version }}
         distribution: 'temurin'
         cache: maven
-    - name: Build azure-spring-boot-samples 5.x with Maven - ${{ matrix.java-version }}
+    - name: Pull and report Cosmos Emulator image
+      shell: bash
+      run: |
+        image=mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:latest
+        docker pull "$image"
+        docker image inspect --format 'Cosmos Emulator version={{with index .Config.Labels "org.opencontainers.image.version"}}{{.}}{{else}}unknown (no image version label){{end}} RepoDigests={{json .RepoDigests}}' "$image"
+    - name: Build azure-spring-boot-samples Latest version with Maven - ${{ matrix.java-version }}
       run: mvn -f pom.xml --batch-mode --update-snapshots verify
 

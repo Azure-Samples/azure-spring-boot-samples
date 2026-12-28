@@ -7,13 +7,18 @@ import com.azure.spring.cloud.autoconfigure.implementation.context.AzureGlobalPr
 import com.azure.spring.cloud.autoconfigure.implementation.cosmos.AzureCosmosAutoConfiguration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.retry.RetryListener;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.core.retry.Retryable;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.testcontainers.containers.CosmosDBEmulatorContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -23,6 +28,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
@@ -30,6 +36,7 @@ import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
 import java.time.Duration;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(SpringExtension.class)
 @ImportAutoConfiguration(classes = { AzureGlobalPropertiesAutoConfiguration.class, AzureCosmosAutoConfiguration.class})
 public class CosmosTestcontainersTest {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(CosmosTestcontainersTest.class);
 
     @TempDir
     private static File tempFolder;
@@ -55,7 +64,7 @@ public class CosmosTestcontainersTest {
     @BeforeAll
     public static void setup() throws IOException, CertificateException, KeyStoreException, NoSuchAlgorithmException {
         Path keyStoreFile = new File(tempFolder, "azure-cosmos-emulator.keystore").toPath();
-        KeyStore keyStore = cosmos.buildNewKeyStore();
+        KeyStore keyStore = downloadEmulatorKeyStore(cosmos::buildNewKeyStore);
         try (var out = Files.newOutputStream(keyStoreFile.toFile().toPath())) {
             keyStore.store(out, cosmos.getEmulatorKey().toCharArray());
         }
@@ -63,6 +72,28 @@ public class CosmosTestcontainersTest {
         System.setProperty("javax.net.ssl.trustStore", keyStoreFile.toString());
         System.setProperty("javax.net.ssl.trustStorePassword", cosmos.getEmulatorKey());
         System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
+    }
+
+    static KeyStore downloadEmulatorKeyStore(Supplier<KeyStore> download) {
+        long start = System.nanoTime();
+        RetryTemplate retry = new RetryTemplate(RetryPolicy.builder()
+            .predicate(error -> error instanceof IllegalStateException
+                && error.getCause() instanceof SocketTimeoutException)
+            .maxRetries(2)
+            .delay(Duration.ofMillis(500))
+            .timeout(Duration.ofSeconds(30))
+            .build());
+        retry.setRetryListener(new RetryListener() {
+            @Override
+            public void beforeRetry(RetryPolicy policy, Retryable<?> retryable) {
+                LOGGER.warn("Retrying Cosmos Emulator certificate download after a socket timeout ({} ms elapsed)",
+                    Duration.ofNanos(System.nanoTime() - start).toMillis());
+            }
+        });
+        KeyStore keyStore = retry.invoke(download);
+        LOGGER.info("Downloaded Cosmos Emulator certificate in {} ms",
+            Duration.ofNanos(System.nanoTime() - start).toMillis());
+        return keyStore;
     }
 
     @Test
